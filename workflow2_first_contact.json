@@ -1,0 +1,327 @@
+{
+  "name": "Workflow 2: Automatyzacja Pierwszego Kontaktu",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": "",
+        "sheetName": "",
+        "options": {
+          "fromRow": 2
+        }
+      },
+      "name": "Google Sheets (Read)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [
+        460,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "{{$json.Status}}",
+              "value2": "Nowy"
+            }
+          ]
+        }
+      },
+      "name": "Filter for 'Nowy'",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        680,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "url": "{{$node[\"Filter for 'Nowy'\"].json.StronaWWW}}",
+        "response": {
+          "response": {
+            "format": "string"
+          }
+        },
+        "options": {}
+      },
+      "name": "HTTP Request (Scrape for email)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        880,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "code",
+        "jsCode": "const html = $json.data;\\nconst emailRegex = /([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\\.[a-zA-Z0-9_-]+)/gi;\\nconst emails = html.match(emailRegex);\\n\\nif (emails && emails.length > 0) {\\n  // Return the first found email in lowercase\\n  return [{ json: { email: emails[0].toLowerCase() } }];\\n} else {\\n  // Return with an empty email field if not found\\n  return [{ json: { email: null } }];\\n}"
+      },
+      "name": "Extract Email with Regex",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "{{$node[\"Extract Email with Regex\"].json.email}}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "name": "If Email Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "chat",
+        "model": "gpt-4",
+        "prompt": "Jesteś asystentem sprzedaży w firmie oświetleniowej. Twoim zadaniem jest napisanie jednego, krótkiego (maksymalnie 15 słów), profesjonalnego zdania otwierającego e-mail do firmy '{{$node[\"Filter for 'Nowy'\"].json.NazwaFirmy}}'. Nawiąż subtelnie do jej działalności (deweloper). Nie przedstawiaj się i nie witaj. Podaj tylko i wyłącznie to jedno zdanie.",
+        "options": {}
+      },
+      "name": "OpenAI (Personalize Intro)",
+      "type": "n8n-nodes-base.openAiChat",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        220
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "to": "{{$node[\"Extract Email with Regex\"].json.email}}",
+        "subject": "Propozycja współpracy w zakresie oświetlenia dla Państwa inwestycji",
+        "html": "{{$node[\"OpenAI (Personalize Intro)\"].json.message.content}}<br><br>Nazywam się [Twoje Imię] i reprezentuję firmę [Nazwa Twojej Firmy], specjalizującą się w dostarczaniu nowoczesnych rozwiązań oświetleniowych dla hoteli, rezydencji i przestrzeni komercyjnych.<br><br>Chciałbym zaproponować Państwu współpracę przy doborze i dostawie oświetlenia do Państwa projektów, gwarantując zarówno unikalny design, jak i wysoką jakość.<br><br>Czy byłby Pan/Pani zainteresowany/a otrzymaniem naszego katalogu?<br><br>Z poważaniem,<br>[Twoje Imię i Nazwisko]"
+      },
+      "name": "Gmail (Send Email)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        220
+      ],
+      "credentials": {
+        "gmailOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": "",
+        "sheetName": "",
+        "key": "row_number",
+        "keyValue": "{{$node[\"Filter for 'Nowy'\"].json.row_number}}",
+        "columns": {
+          "mappingMode": "byPosition",
+          "value": {
+            "column": [
+              {
+                "columnName": "Email",
+                "expression": "{{$node[\"Extract Email with Regex\"].json.email}}"
+              },
+              {
+                "columnName": "Status",
+                "expression": "Skontaktowano się"
+              },
+              {
+                "columnName": "DataKontaktu",
+                "expression": "{{$now}}"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Google Sheets (Update 'Sent')",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [
+        1960,
+        220
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": "",
+        "sheetName": "",
+        "key": "row_number",
+        "keyValue": "{{$node[\"Filter for 'Nowy'\"].json.row_number}}",
+        "columns": {
+          "mappingMode": "byPosition",
+          "value": {
+            "column": [
+              {
+                "columnName": "Status",
+                "expression": "Brak emaila"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Google Sheets (Update 'No Email')",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [
+        1520,
+        420
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets (Read)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets (Read)": {
+      "main": [
+        [
+          {
+            "node": "Filter for 'Nowy'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter for 'Nowy'": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request (Scrape for email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request (Scrape for email)": {
+      "main": [
+        [
+          {
+            "node": "Extract Email with Regex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Email with Regex": {
+      "main": [
+        [
+          {
+            "node": "If Email Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Email Found": {
+      "main": [
+        [
+          {
+            "node": "OpenAI (Personalize Intro)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Sheets (Update 'No Email')",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI (Personalize Intro)": {
+      "main": [
+        [
+          {
+            "node": "Gmail (Send Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail (Send Email)": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets (Update 'Sent')",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
