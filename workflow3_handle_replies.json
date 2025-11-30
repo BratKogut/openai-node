@@ -1,0 +1,344 @@
+{
+  "name": "Workflow 3: Inteligentne Zarządzanie Odpowiedziami",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [
+        240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "events": [
+          "message"
+        ],
+        "options": {}
+      },
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [
+        460,
+        320
+      ],
+      "credentials": {
+        "gmailOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": "",
+        "sheetName": "",
+        "key": "Email",
+        "keyValue": "{{$node[\"Gmail Trigger\"].json.from.address}}",
+        "options": {}
+      },
+      "name": "Google Sheets (Find Lead)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [
+        680,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "chat",
+        "model": "gpt-4",
+        "prompt": "Przeanalizuj poniższy e-mail i sklasyfikuj go do jednej z trzech kategorii: 'Pozytywna' (jeśli wyraża zainteresowanie, prosi o więcej informacji), 'Negatywna' (jeśli odmawia, prosi o zaprzestanie kontaktu) lub 'Inna' (jeśli to np. autoresponder lub niejasna odpowiedź). Odpowiedz tylko jednym słowem: Pozytywna, Negatywna lub Inna.\\n\\nTreść maila:\\n{{$node[\"Gmail Trigger\"].json.text}}",
+        "options": {}
+      },
+      "name": "OpenAI (Categorize Reply)",
+      "type": "n8n-nodes-base.openAiChat",
+      "typeVersion": 1,
+      "position": [
+        900,
+        320
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "{{$node[\"OpenAI (Categorize Reply)\"].json.message.content}}",
+              "operation": "contains",
+              "value2": "Pozytywna"
+            }
+          ]
+        }
+      },
+      "name": "If 'Pozytywna'",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "to": "TWOJ.GLOWNY.EMAIL@example.com",
+        "subject": "Nowy zainteresowany klient: {{$node[\"Google Sheets (Find Lead)\"].json.NazwaFirmy}}",
+        "html": "Otrzymano pozytywną odpowiedź od <b>{{$node[\"Google Sheets (Find Lead)\"].json.NazwaFirmy}}</b> ({{$node[\"Google Sheets (Find Lead)\"].json.Email}}).<br><br><b>Treść odpowiedzi:</b><br>{{$node[\"Gmail Trigger\"].json.textAsHtml}}<br><br>Zaloguj się do skrzynki i przejmij rozmowę."
+      },
+      "name": "Send Notification Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        220
+      ],
+      "credentials": {
+        "gmailOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": "",
+        "sheetName": "",
+        "key": "row_number",
+        "keyValue": "{{$node[\"Google Sheets (Find Lead)\"].json.row_number}}",
+        "columns": {
+          "mappingMode": "byPosition",
+          "value": {
+            "column": [
+              {
+                "columnName": "Status",
+                "expression": "Ważny - do kontaktu"
+              },
+              {
+                "columnName": "HistoriaRozmowy",
+                "expression": "{{$node[\"Google Sheets (Find Lead)\"].json.HistoriaRozmowy}}\\n\\n---ODPOWIEDŹ ({{\\$now}})---\\n{{$node[\"Gmail Trigger\"].json.text}}"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Google Sheets (Update 'Pozytywna')",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [
+        1560,
+        220
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "{{$node[\"OpenAI (Categorize Reply)\"].json.message.content}}",
+              "operation": "contains",
+              "value2": "Negatywna"
+            }
+          ]
+        }
+      },
+      "name": "If 'Negatywna'",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": "",
+        "sheetName": "",
+        "key": "row_number",
+        "keyValue": "{{$node[\"Google Sheets (Find Lead)\"].json.row_number}}",
+        "columns": {
+          "mappingMode": "byPosition",
+          "value": {
+            "column": [
+              {
+                "columnName": "Status",
+                "expression": "Nie zainteresowany"
+              },
+              {
+                "columnName": "HistoriaRozmowy",
+                "expression": "{{$node[\"Google Sheets (Find Lead)\"].json.HistoriaRozmowy}}\\n\\n---ODPOWIEDŹ ({{\\$now}})---\\n{{$node[\"Gmail Trigger\"].json.text}}"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Google Sheets (Update 'Negatywna')",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [
+        1340,
+        420
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": "",
+        "sheetName": "",
+        "key": "row_number",
+        "keyValue": "{{$node[\"Google Sheets (Find Lead)\"].json.row_number}}",
+        "columns": {
+          "mappingMode": "byPosition",
+          "value": {
+            "column": [
+              {
+                "columnName": "Status",
+                "expression": "Otrzymano odpowiedź"
+              },
+              {
+                "columnName": "HistoriaRozmowy",
+                "expression": "{{$node[\"Google Sheets (Find Lead)\"].json.HistoriaRozmowy}}\\n\\n---ODPOWIEDŹ ({{\\$now}})---\\n{{$node[\"Gmail Trigger\"].json.text}}"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Google Sheets (Update 'Inna')",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [
+        1340,
+        620
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": ""
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Gmail Trigger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets (Find Lead)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets (Find Lead)": {
+      "main": [
+        [
+          {
+            "node": "OpenAI (Categorize Reply)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI (Categorize Reply)": {
+      "main": [
+        [
+          {
+            "node": "If 'Pozytywna'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If 'Pozytywna'": {
+      "main": [
+        [
+          {
+            "node": "Send Notification Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If 'Negatywna'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Notification Email": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets (Update 'Pozytywna')",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If 'Negatywna'": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets (Update 'Negatywna')",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Sheets (Update 'Inna')",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
